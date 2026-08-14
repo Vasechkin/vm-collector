@@ -1,0 +1,4 @@
+site,transport,proxy,teleport_user,ssh_login,cluster,insecure,ssh_options,command_prefix
+EXAMPLE-LINUX,teleport,teleport.example.invalid,${TELEPORT_USER},${VM_LOGIN},,false,,
+EXAMPLE-WINDOWS,teleport,teleport.example.invalid,${TELEPORT_USER},${WINDOWS_LOGIN},,false,,
+EXAMPLE-SSH,ssh,,,${VM_LOGIN},,false,-o BatchMode=yes -o ConnectTimeout=10,

@@ -1,0 +1,33 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Runtime configuration. Never publish actual infrastructure data.
+config/sites.csv
+config/hosts.csv
+config/commands.json
+config/security.json
+config/*.local
+*.env
+.env*
+
+# Credentials, certificates and keys.
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Collected evidence contains infrastructure and identity data.
+vm-collection/
+vm-collection-archives/
+collected-data/
+raw-output/
+*.age
+*.log
+
+# Sanitized examples are the only distributable configuration.
+!*.exampl

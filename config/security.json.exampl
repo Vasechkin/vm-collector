@@ -1,0 +1,9 @@
+{
+  "redact_secrets": true,
+  "archive": {
+    "enabled": true,
+    "recipient": "age1examplepublicrecipientreplacebeforeuse",
+    "identity_file": "${VM_COLLECTOR_AGE_IDENTITY}",
+    "delete_plaintext_after_success": true
+  }
+}

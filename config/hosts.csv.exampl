@@ -1,0 +1,4 @@
+site,host,organization,system,environment,profile,enabled,resource
+EXAMPLE-LINUX,app-01,Example Organization,Example Application,production,linux,true,
+EXAMPLE-WINDOWS,db-01,Example Organization,Example Database,production,windows-powershell,true,teleport-resource-label
+EXAMPLE-SSH,utility-01,Example Organization,Example Utility,test,linux,false,vm.example.invalid

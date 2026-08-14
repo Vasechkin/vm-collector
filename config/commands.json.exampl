@@ -1,0 +1,390 @@
+{
+  "profiles": {
+    "linux": {
+      "commands": [
+        {
+          "name": "hostname",
+          "category": "os",
+          "level": "core",
+          "command": "hostname; hostname -f 2>/dev/null || true; uname -a",
+          "parser": "lines",
+          "entity": "host_identity"
+        },
+        {
+          "name": "operating-system",
+          "category": "os",
+          "level": "core",
+          "command": "test -r /etc/os-release && cat /etc/os-release; uptime",
+          "parser": "text",
+          "entity": "operating_system"
+        },
+        {
+          "name": "cpu-memory",
+          "category": "hardware",
+          "level": "core",
+          "command": "lscpu 2>/dev/null || true; free -b 2>/dev/null || true",
+          "parser": "text",
+          "entity": "compute_resources"
+        },
+        {
+          "name": "block-devices",
+          "category": "hardware",
+          "level": "core",
+          "command": "lsblk -J -b -o NAME,KNAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,ROTA,MODEL,SERIAL",
+          "parser": "json",
+          "entity": "block_devices"
+        },
+        {
+          "name": "filesystems",
+          "category": "hardware",
+          "level": "full",
+          "command": "findmnt -J -b -o TARGET,SOURCE,FSTYPE,OPTIONS,SIZE,USED,AVAIL,USE%",
+          "parser": "json",
+          "entity": "filesystems"
+        },
+        {
+          "name": "ip-addresses",
+          "category": "network",
+          "level": "core",
+          "command": "ip -j address show",
+          "parser": "json",
+          "entity": "network_interfaces"
+        },
+        {
+          "name": "routes",
+          "category": "network",
+          "level": "core",
+          "command": "ip -j route show table all",
+          "parser": "json",
+          "entity": "network_routes"
+        },
+        {
+          "name": "dns",
+          "category": "network",
+          "level": "core",
+          "command": "if command -v resolvectl >/dev/null 2>&1; then resolvectl status; elif test -r /etc/resolv.conf; then cat /etc/resolv.conf; fi",
+          "parser": "text",
+          "entity": "dns_configuration"
+        },
+        {
+          "name": "services",
+          "category": "services",
+          "level": "core",
+          "command": "systemctl list-units --type=service --all --no-pager --no-legend --plain",
+          "parser": "lines",
+          "entity": "services"
+        },
+        {
+          "name": "failed-services",
+          "category": "services",
+          "level": "core",
+          "command": "systemctl --failed --type=service --no-pager --no-legend --plain || true",
+          "parser": "lines",
+          "entity": "failed_services"
+        },
+        {
+          "name": "enabled-services",
+          "category": "services",
+          "level": "full",
+          "command": "systemctl list-unit-files --type=service --state=enabled --no-pager --no-legend --plain",
+          "parser": "lines",
+          "entity": "enabled_services"
+        },
+        {
+          "name": "listening-tcp-udp",
+          "category": "ports",
+          "level": "core",
+          "command": "ss -H -lntu",
+          "parser": "lines",
+          "entity": "listening_ports"
+        },
+        {
+          "name": "listening-processes",
+          "category": "ports",
+          "level": "full",
+          "optional": true,
+          "command": "sudo -n ss -H -lntup",
+          "parser": "lines",
+          "entity": "listening_processes"
+        },
+        {
+          "name": "established-connections",
+          "category": "dependencies",
+          "level": "core",
+          "command": "ss -H -ntp state established 2>/dev/null || ss -H -nt state established",
+          "parser": "lines",
+          "entity": "established_connections"
+        },
+        {
+          "name": "nftables",
+          "category": "firewall",
+          "level": "core",
+          "optional": true,
+          "command": "sudo -n nft -j list ruleset",
+          "parser": "json",
+          "entity": "nftables_ruleset"
+        },
+        {
+          "name": "iptables",
+          "category": "firewall",
+          "level": "core",
+          "optional": true,
+          "command": "sudo -n iptables-save",
+          "parser": "text",
+          "entity": "iptables_ruleset"
+        },
+        {
+          "name": "firewalld",
+          "category": "firewall",
+          "level": "core",
+          "optional": true,
+          "command": "sudo -n firewall-cmd --list-all-zones",
+          "parser": "text",
+          "entity": "firewalld_ruleset"
+        },
+        {
+          "name": "ufw",
+          "category": "firewall",
+          "level": "core",
+          "optional": true,
+          "command": "sudo -n ufw status verbose",
+          "parser": "text",
+          "entity": "ufw_ruleset"
+        },
+        {
+          "name": "local-users",
+          "category": "identity",
+          "level": "core",
+          "command": "getent passwd",
+          "parser": "lines",
+          "entity": "local_users"
+        },
+        {
+          "name": "privileged-groups",
+          "category": "identity",
+          "level": "core",
+          "command": "getent group sudo 2>/dev/null || true; getent group wheel 2>/dev/null || true",
+          "parser": "lines",
+          "entity": "privileged_groups"
+        },
+        {
+          "name": "domain-membership",
+          "category": "identity",
+          "level": "core",
+          "optional": true,
+          "command": "if command -v realm >/dev/null 2>&1; then realm list; fi; if command -v sssctl >/dev/null 2>&1; then sudo -n sssctl domain-list; fi; if command -v authselect >/dev/null 2>&1; then authselect current; fi",
+          "parser": "text",
+          "entity": "identity_integration"
+        },
+        {
+          "name": "security-and-operations-agents",
+          "category": "agents",
+          "level": "core",
+          "command": "systemctl list-unit-files --type=service --no-pager --no-legend --plain 2>/dev/null | grep -Ei 'veeam|acronis|cyberprotect|bacula|bareos|commvault|zabbix|telegraf|prometheus|node.exporter|nrpe|icinga|collectd|fluent.bit|filebeat|kaspersky|falcon|defender|mdatp|wazuh|osquery|clamav|cortex|sentinel|drweb' || true; ps -eo comm= | sort -u | grep -Ei 'veeam|acronis|bacula|bareos|commvault|zabbix|telegraf|node.exporter|nrpe|icinga|collectd|fluent.bit|filebeat|kaspersky|falcon|mdatp|wazuh|osquery|clam|cortex|sentinel|drweb' || true",
+          "parser": "lines",
+          "entity": "backup_monitoring_edr_agents"
+        },
+        {
+          "name": "certificate-metadata",
+          "category": "certificates",
+          "level": "core",
+          "optional": true,
+          "command": "find /etc/ssl/certs /etc/pki/tls/certs -xdev -type f 2>/dev/null | head -n 1000 | while IFS= read -r cert; do if openssl x509 -in \"$cert\" -noout >/dev/null 2>&1; then printf 'FILE=%s\\n' \"$cert\"; openssl x509 -in \"$cert\" -noout -subject -issuer -serial -dates -fingerprint -sha256; fi; done",
+          "parser": "lines",
+          "entity": "certificate_metadata"
+        },
+        {
+          "name": "systemd-timers",
+          "category": "dependencies",
+          "level": "full",
+          "command": "systemctl list-timers --all --no-pager --no-legend --plain",
+          "parser": "lines",
+          "entity": "scheduled_operations"
+        },
+        {
+          "name": "containers",
+          "category": "services",
+          "level": "full",
+          "optional": true,
+          "command": "if command -v docker >/dev/null 2>&1; then sudo -n docker ps --format '{{json .}}'; elif command -v podman >/dev/null 2>&1; then podman ps --format json; fi",
+          "parser": "lines",
+          "entity": "containers"
+        },
+        {
+          "name": "installed-packages",
+          "category": "software",
+          "level": "full",
+          "command": "if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W -f='${binary:Package}\\t${Version}\\n'; elif command -v rpm >/dev/null 2>&1; then rpm -qa --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\n'; fi",
+          "parser": "lines",
+          "entity": "installed_packages"
+        }
+      ]
+    },
+    "windows-powershell": {
+      "commands": [
+        {
+          "name": "operating-system",
+          "category": "os",
+          "level": "core",
+          "command": "Get-CimInstance Win32_OperatingSystem | Select-Object CSName,Caption,Version,BuildNumber,OSArchitecture,InstallDate,LastBootUpTime | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "operating_system"
+        },
+        {
+          "name": "computer-system",
+          "category": "hardware",
+          "level": "core",
+          "command": "Get-CimInstance Win32_ComputerSystem | Select-Object Name,Domain,PartOfDomain,Manufacturer,Model,TotalPhysicalMemory,NumberOfLogicalProcessors | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "computer_system"
+        },
+        {
+          "name": "volumes",
+          "category": "hardware",
+          "level": "core",
+          "command": "Get-Volume | Select-Object DriveLetter,FileSystemLabel,FileSystem,HealthStatus,Size,SizeRemaining | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "filesystems"
+        },
+        {
+          "name": "ip-configuration",
+          "category": "network",
+          "level": "core",
+          "command": "Get-NetIPConfiguration | Select-Object InterfaceAlias,InterfaceIndex,IPv4Address,IPv6Address,IPv4DefaultGateway,DNSServer | ConvertTo-Json -Compress -Depth 6",
+          "parser": "json",
+          "entity": "network_interfaces"
+        },
+        {
+          "name": "routes",
+          "category": "network",
+          "level": "core",
+          "command": "Get-NetRoute | Select-Object InterfaceIndex,DestinationPrefix,NextHop,RouteMetric,State,PolicyStore | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "network_routes"
+        },
+        {
+          "name": "services",
+          "category": "services",
+          "level": "core",
+          "command": "Get-Service | Select-Object Name,DisplayName,Status,StartType | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "services"
+        },
+        {
+          "name": "listening-tcp",
+          "category": "ports",
+          "level": "core",
+          "command": "Get-NetTCPConnection -State Listen | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; [pscustomobject]@{LocalAddress=$_.LocalAddress;LocalPort=$_.LocalPort;ProcessName=$p.ProcessName;OwningProcess=$_.OwningProcess} } | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "listening_tcp_ports"
+        },
+        {
+          "name": "listening-udp",
+          "category": "ports",
+          "level": "core",
+          "command": "Get-NetUDPEndpoint | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; [pscustomobject]@{LocalAddress=$_.LocalAddress;LocalPort=$_.LocalPort;ProcessName=$p.ProcessName;OwningProcess=$_.OwningProcess} } | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "listening_udp_ports"
+        },
+        {
+          "name": "established-connections",
+          "category": "dependencies",
+          "level": "core",
+          "command": "Get-NetTCPConnection -State Established | ForEach-Object { $p = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue; [pscustomobject]@{LocalAddress=$_.LocalAddress;LocalPort=$_.LocalPort;RemoteAddress=$_.RemoteAddress;RemotePort=$_.RemotePort;ProcessName=$p.ProcessName;OwningProcess=$_.OwningProcess} } | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "established_connections"
+        },
+        {
+          "name": "firewall-profiles",
+          "category": "firewall",
+          "level": "core",
+          "command": "Get-NetFirewallProfile | Select-Object Name,Enabled,DefaultInboundAction,DefaultOutboundAction,AllowInboundRules,LogAllowed,LogBlocked,LogFileName | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "firewall_profiles"
+        },
+        {
+          "name": "firewall-rules",
+          "category": "firewall",
+          "level": "full",
+          "command": "Get-NetFirewallRule -PolicyStore ActiveStore | Select-Object DisplayName,Direction,Action,Enabled,Profile,PolicyStoreSourceType | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "firewall_rules"
+        },
+        {
+          "name": "local-users",
+          "category": "identity",
+          "level": "core",
+          "command": "Get-LocalUser | Select-Object Name,Enabled,LastLogon,PasswordRequired,PasswordExpires,UserMayChangePassword,SID | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "local_users"
+        },
+        {
+          "name": "local-groups",
+          "category": "identity",
+          "level": "core",
+          "command": "Get-LocalGroup | Select-Object Name,SID,Description | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "local_groups"
+        },
+        {
+          "name": "administrators",
+          "category": "identity",
+          "level": "core",
+          "command": "Get-LocalGroupMember -SID 'S-1-5-32-544' | Select-Object Name,ObjectClass,PrincipalSource,SID | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "local_administrators"
+        },
+        {
+          "name": "certificate-metadata",
+          "category": "certificates",
+          "level": "core",
+          "command": "Get-ChildItem Cert:\\LocalMachine\\My,Cert:\\LocalMachine\\Root,Cert:\\LocalMachine\\CA | Select-Object PSParentPath,Subject,Issuer,Thumbprint,NotBefore,NotAfter,HasPrivateKey,FriendlyName | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "certificate_metadata"
+        },
+        {
+          "name": "security-and-operations-agents",
+          "category": "agents",
+          "level": "core",
+          "command": "$pattern='veeam|acronis|cyberprotect|bacula|commvault|zabbix|telegraf|prometheus|node.exporter|nrpe|icinga|filebeat|kaspersky|falcon|defender|sense|wazuh|osquery|clamav|cortex|sentinel|drweb'; Get-Service | Where-Object { $_.Name -match $pattern -or $_.DisplayName -match $pattern } | Select-Object Name,DisplayName,Status,StartType | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "backup_monitoring_edr_agents"
+        },
+        {
+          "name": "scheduled-tasks",
+          "category": "dependencies",
+          "level": "full",
+          "command": "Get-ScheduledTask | Select-Object TaskPath,TaskName,State | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "scheduled_operations"
+        },
+        {
+          "name": "smb-mappings",
+          "category": "dependencies",
+          "level": "full",
+          "optional": true,
+          "command": "Get-SmbMapping | Select-Object LocalPath,RemotePath,Status | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "external_dependencies"
+        },
+        {
+          "name": "installed-software",
+          "category": "software",
+          "level": "full",
+          "command": "Get-ItemProperty 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue | Where-Object DisplayName | Select-Object DisplayName,DisplayVersion,Publisher,InstallDate | Sort-Object DisplayName -Unique | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "installed_packages"
+        },
+        {
+          "name": "windows-features",
+          "category": "software",
+          "level": "full",
+          "optional": true,
+          "command": "Get-WindowsFeature | Where-Object Installed | Select-Object Name,DisplayName,FeatureType | ConvertTo-Json -Compress -Depth 4",
+          "parser": "json",
+          "entity": "windows_features"
+        }
+      ]
+    }
+  }
+}
