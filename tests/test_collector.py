@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import vm_collector as collector
 from secure_output import redact_text
@@ -55,6 +56,20 @@ class CollectorTests(unittest.TestCase):
         target, candidates = collector.node_identity(node)
         self.assertEqual(target, "uuid")
         self.assertIn("app-01", candidates)
+
+    def test_discovery_prefers_exact_hostname_over_duplicate_label(self) -> None:
+        site = collector.Site("SITE", "teleport", "proxy", "user", "root", "", True, "", "")
+        host = collector.Host("SITE", "app-01", "ORG", "SYS", "prod", "linux", True, "")
+        nodes = [
+            {"metadata": {"name": "uuid-1", "labels": {"server": "app-01"}},
+             "spec": {"hostname": "app-01.example.test"}},
+            {"metadata": {"name": "uuid-2", "labels": {"server": "app-01"}},
+             "spec": {"hostname": "app-02.example.test"}},
+        ]
+        with patch("vm_collector.run_process", return_value=(0, json.dumps(nodes), "", 0.1, False)):
+            targets, errors = collector.discover_targets(site, [host])
+        self.assertEqual(targets[("SITE", "app-01")], "uuid-1")
+        self.assertEqual(errors, {})
 
     def test_security_example_is_parseable(self) -> None:
         data = json.loads(Path("config/security.json.exampl").read_text())

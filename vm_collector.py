@@ -285,6 +285,19 @@ def node_identity(node: dict[str, Any]) -> tuple[str, set[str]]:
     return target, candidates
 
 
+def node_hostnames(node: dict[str, Any]) -> set[str]:
+    """Return exact hostnames separately from broad labels used for discovery."""
+    spec = node.get("spec") if isinstance(node.get("spec"), dict) else {}
+    values = (node.get("hostname"), spec.get("hostname"))
+    result: set[str] = set()
+    for value in values:
+        hostname = str(value or "").strip().casefold().rstrip(".")
+        if hostname:
+            result.add(hostname)
+            result.add(hostname.split(".", 1)[0])
+    return result
+
+
 def discover_targets(site: Site, hosts: list[Host]) -> tuple[dict[tuple[str, str], str], dict[tuple[str, str], str]]:
     args = tsh_prefix(site) + ["ls", "--format=json"]
     if site.cluster:
@@ -296,13 +309,20 @@ def discover_targets(site: Site, hosts: list[Host]) -> tuple[dict[tuple[str, str
         message = f"unable to list Teleport resources: {(stderr or stdout).strip()}"
         return targets, {(host.site, host.host): message for host in hosts}
     try:
-        indexed = [node_identity(node) for node in node_resources(json.loads(stdout))]
+        indexed = [(target, candidates, node_hostnames(node))
+                   for node in node_resources(json.loads(stdout))
+                   for target, candidates in (node_identity(node),)]
     except json.JSONDecodeError as exc:
         return targets, {(host.site, host.host): f"invalid Teleport JSON: {exc}" for host in hosts}
     for host in hosts:
         key = (host.site, host.host)
         lookup = (host.resource or host.host).casefold()
-        matches = sorted({target for target, candidates in indexed if lookup in candidates and target})
+        matching = [(target, hostnames) for target, candidates, hostnames in indexed
+                    if lookup in candidates and target]
+        matches = sorted({target for target, _ in matching})
+        exact = sorted({target for target, hostnames in matching if lookup in hostnames})
+        if len(exact) == 1:
+            matches = exact
         if len(matches) == 1:
             targets[key] = matches[0]
         elif not matches:
