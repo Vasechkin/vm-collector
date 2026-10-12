@@ -30,7 +30,7 @@
           "name": "block-devices",
           "category": "hardware",
           "level": "core",
-          "command": "lsblk -J -b -o NAME,KNAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,ROTA,MODEL,SERIAL",
+          "command": "if lsblk -J -b -o NAME,KNAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,ROTA,MODEL,SERIAL >/dev/null 2>&1; then lsblk -J -b -o NAME,KNAME,TYPE,SIZE,FSTYPE,MOUNTPOINTS,ROTA,MODEL,SERIAL; else lsblk -J -b -o NAME,KNAME,TYPE,SIZE,FSTYPE,MOUNTPOINT,ROTA,MODEL,SERIAL; fi",
           "parser": "json",
           "entity": "block_devices"
         },
@@ -62,7 +62,7 @@
           "name": "dns",
           "category": "network",
           "level": "core",
-          "command": "if command -v resolvectl >/dev/null 2>&1; then resolvectl status; elif test -r /etc/resolv.conf; then cat /etc/resolv.conf; fi",
+          "command": "if command -v resolvectl >/dev/null 2>&1 && resolvectl status 2>/dev/null; then :; elif test -r /etc/resolv.conf; then cat /etc/resolv.conf; fi",
           "parser": "text",
           "entity": "dns_configuration"
         },
