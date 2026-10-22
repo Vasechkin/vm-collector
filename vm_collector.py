@@ -595,7 +595,7 @@ def main() -> int:
     actions.add_parser("validate")
     actions.add_parser("login")
     collect = actions.add_parser("collect")
-    collect.add_argument("--level", choices=("core", "full"), default="core")
+    collect.add_argument("--level", choices=("core", "full"), default="full")
     collect.add_argument("--site")
     collect.add_argument("--host")
     collect.add_argument("--organization")

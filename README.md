@@ -54,16 +54,16 @@ python3 vm_collector.py validate
 python3 vm_collector.py login
 
 # Одна ВМ
-python3 vm_collector.py collect --host app-01 --level core --workers 1
+python3 vm_collector.py collect --host app-01 --workers 1
 
 # Все ВМ, явно перечисленные в hosts.csv
-python3 vm_collector.py collect --level core --workers 8 --command-timeout 120 --retries 1
+python3 vm_collector.py collect --workers 8 --command-timeout 120 --retries 1
 
-# Расширенная инвентаризация
-python3 vm_collector.py collect --level full --workers 6 --command-timeout 180 --retries 1
+# Минимальный сбор без полного списка ПО (если он не нужен)
+python3 vm_collector.py collect --level core --workers 8 --command-timeout 120 --retries 1
 ```
 
-`installed-packages` (Linux dpkg/RPM и Windows Uninstall registry) собирается только при `--level full`. Поэтому для инвентаризации пакетов используйте `--level full`.
+По умолчанию используется `--level full`: собираются и установленные пакеты (Linux dpkg/RPM и Windows Uninstall registry), и остальные команды уровня full. `--level core` теперь только явный облегчённый режим, не включающий список установленных пакетов.
 
 Для обнаружения узлов напрямую через Teleport предусмотрен режим. Обязательная метка ограничивает выбор ресурсов только теми, которые явно помечены как виртуальные машины; `--site` ограничивает proxy/кластер. Подставьте реальные значения из локальной конфигурации Teleport. Профиль ОС определяется по меткам `profile`, `os`, `operating_system` или `platform`; если меток ОС нет, задайте fallback явно. Не используйте fallback для смешанного парка, если ОС не размечена.
 
