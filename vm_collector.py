@@ -332,6 +332,59 @@ def discover_targets(site: Site, hosts: list[Host]) -> tuple[dict[tuple[str, str
     return targets, errors
 
 
+def discover_all_vms(site: Site, label_selector: str, default_profile: Optional[str] = None) -> list[Host]:
+    key, separator, expected = label_selector.partition("=")
+    if not separator or not key.strip() or not expected.strip():
+        raise ValueError("--discover-label must be KEY=VALUE")
+    if site.transport != "teleport":
+        raise ValueError("automatic discovery is supported only for Teleport sites")
+    args = tsh_prefix(site) + ["ls", "--format=json"]
+    if site.cluster:
+        args.append(f"--cluster={site.cluster}")
+    code, stdout, stderr, _, _ = run_process(args, 45)
+    if code != 0:
+        raise ValueError(f"unable to list Teleport resources: {(stderr or stdout).strip()}")
+    try:
+        resources = node_resources(json.loads(stdout))
+    except json.JSONDecodeError as exc:
+        raise ValueError("invalid Teleport resource JSON") from exc
+    discovered = []
+    for node in resources:
+        metadata = node.get("metadata") if isinstance(node.get("metadata"), dict) else {}
+        labels = metadata.get("labels") if isinstance(metadata.get("labels"), dict) else {}
+        if str(labels.get(key.strip(), "")).casefold() != expected.strip().casefold():
+            continue
+        target, _ = node_identity(node)
+        spec = node.get("spec") if isinstance(node.get("spec"), dict) else {}
+        hostname = str(spec.get("hostname") or node.get("hostname") or target).strip()
+        profile_values = [str(labels.get(label, "")).casefold() for label in ("profile", "os", "operating_system", "platform")]
+        profile = None
+        if any("windows" in value for value in profile_values):
+            profile = "windows-powershell"
+        elif any(value and any(token in value for token in ("linux", "debian", "ubuntu", "rhel", "centos", "rocky", "alma"))
+                 for value in profile_values):
+            profile = "linux"
+        profile = profile or default_profile
+        if profile not in {"linux", "windows-powershell"}:
+            raise ValueError("a discovered VM has no supported OS label; set --discover-default-profile")
+        if not target or not hostname:
+            continue
+        discovered.append(Host(
+            site=site.name,
+            host=hostname,
+            organization=str(labels.get("organization", "Teleport-discovered")),
+            system=str(labels.get("system", "Teleport-discovered")),
+            environment=str(labels.get("environment", "unspecified")),
+            profile=profile,
+            enabled=True,
+            resource=target,
+        ))
+    identities = [(host.site, host.host.casefold()) for host in discovered]
+    if len(identities) != len(set(identities)):
+        raise ValueError("Teleport VM discovery returned duplicate hostnames; refine --discover-label")
+    return discovered
+
+
 def remote_args(site: Site, target: str, command: str) -> list[str]:
     remote_command = f"{site.command_prefix}{command}"
     if site.transport == "teleport":
@@ -548,6 +601,11 @@ def main() -> int:
     collect.add_argument("--organization")
     collect.add_argument("--system")
     collect.add_argument("--environment")
+    collect.add_argument("--discover-all", action="store_true",
+                         help="discover Teleport VMs matching --discover-label instead of hosts.csv")
+    collect.add_argument("--discover-label", help="required Teleport label selector KEY=VALUE for VM discovery")
+    collect.add_argument("--discover-default-profile", choices=("linux", "windows-powershell"),
+                         help="OS profile used when a discovered VM has no recognized OS label")
     collect.add_argument("--workers", type=int, default=4)
     collect.add_argument("--command-timeout", type=int, default=120)
     collect.add_argument("--retries", type=int, default=1)
@@ -569,10 +627,26 @@ def main() -> int:
         return login(sites)
 
     selected = [host for host in hosts if host.enabled]
-    for field in ("site", "host", "organization", "system", "environment"):
-        value = getattr(args, field)
-        if value:
-            selected = [host for host in selected if getattr(host, field) == value]
+    if args.discover_all:
+        if not args.site or not args.discover_label:
+            eprint("ERROR: --discover-all requires --site and --discover-label KEY=VALUE")
+            return 2
+        if any(getattr(args, field) for field in ("host", "organization", "system", "environment")):
+            eprint("ERROR: host/organization/system/environment filters cannot be combined with --discover-all")
+            return 2
+        if args.site not in sites:
+            eprint(f"ERROR: unknown site: {args.site}")
+            return 2
+        try:
+            selected = discover_all_vms(sites[args.site], args.discover_label, args.discover_default_profile)
+        except ValueError as exc:
+            eprint(f"ERROR: {exc}")
+            return 2
+    else:
+        for field in ("site", "host", "organization", "system", "environment"):
+            value = getattr(args, field)
+            if value:
+                selected = [host for host in selected if getattr(host, field) == value]
     if not selected:
         eprint("ERROR: no enabled hosts match the filters")
         return 2

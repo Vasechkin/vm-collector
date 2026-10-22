@@ -71,6 +71,27 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(targets[("SITE", "app-01")], "uuid-1")
         self.assertEqual(errors, {})
 
+    def test_discover_all_vms_requires_label_and_infers_windows_profile(self) -> None:
+        site = collector.Site("SITE", "teleport", "proxy", "user", "root", "", True, "", "")
+        payload = [{"metadata": {"name": "teleport-id", "labels": {"managed-vm": "true", "os": "Windows Server"}},
+                    "spec": {"hostname": "win-01.example.test"}},
+                   {"metadata": {"name": "other", "labels": {"managed-vm": "false", "os": "linux"}},
+                    "spec": {"hostname": "not-selected"}}]
+        with patch("vm_collector.run_process", return_value=(0, json.dumps(payload), "", 0.1, False)):
+            hosts = collector.discover_all_vms(site, "managed-vm=true")
+        self.assertEqual(len(hosts), 1)
+        self.assertEqual(hosts[0].host, "win-01.example.test")
+        self.assertEqual(hosts[0].resource, "teleport-id")
+        self.assertEqual(hosts[0].profile, "windows-powershell")
+
+    def test_discover_all_vms_rejects_missing_os_without_fallback(self) -> None:
+        site = collector.Site("SITE", "teleport", "proxy", "user", "root", "", True, "", "")
+        payload = [{"metadata": {"name": "vm-01", "labels": {"managed-vm": "true"}},
+                    "spec": {"hostname": "vm-01"}}]
+        with patch("vm_collector.run_process", return_value=(0, json.dumps(payload), "", 0.1, False)):
+            with self.assertRaisesRegex(ValueError, "discover-default-profile"):
+                collector.discover_all_vms(site, "managed-vm=true")
+
     def test_security_example_is_parseable(self) -> None:
         data = json.loads(Path("config/security.json.exampl").read_text())
         self.assertTrue(data["archive"]["enabled"])

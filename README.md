@@ -56,15 +56,29 @@ python3 vm_collector.py login
 # Одна ВМ
 python3 vm_collector.py collect --host app-01 --level core --workers 1
 
-# Все включённые ВМ
+# Все ВМ, явно перечисленные в hosts.csv
 python3 vm_collector.py collect --level core --workers 8 --command-timeout 120 --retries 1
 
 # Расширенная инвентаризация
 python3 vm_collector.py collect --level full --workers 6 --command-timeout 180 --retries 1
 ```
 
-Фильтры: `--site`, `--host`, `--organization`, `--system`, `--environment`.
+`installed-packages` (Linux dpkg/RPM и Windows Uninstall registry) собирается только при `--level full`. Поэтому для инвентаризации пакетов используйте `--level full`.
+
+Для обнаружения узлов напрямую через Teleport предусмотрен режим. Обязательная метка ограничивает выбор ресурсов только теми, которые явно помечены как виртуальные машины; `--site` ограничивает proxy/кластер. Подставьте реальные значения из локальной конфигурации Teleport. Профиль ОС определяется по меткам `profile`, `os`, `operating_system` или `platform`; если меток ОС нет, задайте fallback явно. Не используйте fallback для смешанного парка, если ОС не размечена.
+
+```bash
+python3 vm_collector.py collect \
+  --discover-all \
+  --site SITE_NAME \
+  --discover-label managed-vm=true \
+  --level full --workers 6 --command-timeout 180 --retries 1
+```
+
+Если подходящая Teleport-метка отсутствует, сначала согласуйте и назначьте её ресурсам ВМ; не убирайте селектор ради опроса всех узлов. Если на всех выбранных узлах ОС однородна, допустимо явно указать, например, `--discover-default-profile linux`. Фильтры `--host`, `--organization`, `--system` и `--environment` остаются доступны для режима из `hosts.csv`; режим discovery намеренно заменяет этот список.
 
 Архив содержит `summary.json`, `summary.csv`, `inventory.json`, метаданные выполнения и отдельный сырой вывод каждой команды. В `inventory.json` сведения группируются по типам сущностей, а активные соединения и явные зависимости выделяются в `external_dependencies` для последующего построения схем информационных систем.
+
+Для передачи пакетов в `software-inventory-collector` расшифруйте архив в каталог с ограниченными правами и укажите извлечённый `inventory.json` как вход импорта. Не передавайте сырой вывод команд в LLM.
 
 Некоторые команды firewall и сведения о процессах требуют разрешённого `sudo -n`. Они помечены как optional и не прерывают сбор, если права не выданы. Рекомендуется разрешать только перечисленные read-only команды, а не предоставлять общий root-доступ.
