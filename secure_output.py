@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Redaction, permissions and verified age encryption for collector output."""
+"""Маскирование, права доступа и проверенное шифрование данных коллектора через age."""
 
 from __future__ import annotations
 

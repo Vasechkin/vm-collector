@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only collector for operating systems and workloads inside virtual machines."""
+"""Сборщик сведений об ОС и нагрузках ВМ без изменения систем."""
 
 from __future__ import annotations
 
@@ -286,7 +286,7 @@ def node_identity(node: dict[str, Any]) -> tuple[str, set[str]]:
 
 
 def node_hostnames(node: dict[str, Any]) -> set[str]:
-    """Return exact hostnames separately from broad labels used for discovery."""
+    """Вернуть точные имена узлов отдельно от общих меток поиска."""
     spec = node.get("spec") if isinstance(node.get("spec"), dict) else {}
     values = (node.get("hostname"), spec.get("hostname"))
     result: set[str] = set()
