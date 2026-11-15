@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject tracked runtime configuration, credentials and collected VM evidence."""
+"""Отклонить отслеживаемые рабочие настройки, учётные данные и результаты сбора ВМ."""
 
 from __future__ import annotations
 
