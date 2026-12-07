@@ -66,6 +66,10 @@ RETRYABLE = re.compile(
     r"connection timed out|unexpected eof)",
     re.I,
 )
+FILESYSTEM_COLUMNS = "TARGET,SOURCE,FSTYPE,OPTIONS"
+FILESYSTEM_USAGE_COLUMNS = FILESYSTEM_COLUMNS + ",SIZE,USED,AVAIL,USE%"
+LEGACY_FILESYSTEM_COMMAND = f"findmnt -J -b -o {FILESYSTEM_USAGE_COLUMNS}"
+DEFAULT_NFS_TIMEOUT = 10
 
 
 @dataclass(frozen=True)
@@ -416,17 +420,40 @@ def parse_output(text: str, parser: str) -> Any:
     return text
 
 
-def collect_host(site: Site, host: Host, target: str, commands: list[dict[str, Any]], run_dir: Path, timeout: int, retries: int) -> dict[str, Any]:
+def command_plan(commands: list[dict[str, Any]], timeout: int, retries: int, nfs_timeout: int):
+    """Разделить штатный Linux-сбор файловых систем и ограничить время запроса NFS."""
+    for definition in commands:
+        if (definition["name"] != "filesystems" or
+                definition["command"].strip() != LEGACY_FILESYSTEM_COMMAND):
+            yield definition, timeout, retries
+            continue
+        yield dict(definition, name="filesystem-mounts", entity="filesystem_mounts",
+                   command=f"findmnt -J -o {FILESYSTEM_COLUMNS}"), timeout, retries
+        yield dict(definition, command=f"findmnt -J -b -t nonfs,nfs4,autofs -o {FILESYSTEM_USAGE_COLUMNS}"), timeout, retries
+        nfs_command = (
+            "if findmnt -rn -t nfs,nfs4 -o TARGET >/dev/null; then "
+            f"timeout --kill-after=2s {nfs_timeout}s findmnt -J -b -t nfs,nfs4 -o {FILESYSTEM_USAGE_COLUMNS}; "
+            "else status=$?; if [ \"$status\" -ne 1 ]; then exit \"$status\"; fi; "
+            "printf '%s\\n' '{\"filesystems\":[]}'; fi"
+        )
+        yield dict(definition, name="filesystems-nfs", entity="filesystems_nfs",
+                   command=nfs_command, optional=True), nfs_timeout + 5, 0
+
+
+def collect_host(site: Site, host: Host, target: str, commands: list[dict[str, Any]],
+                 run_dir: Path, timeout: int, retries: int,
+                 nfs_timeout: int = DEFAULT_NFS_TIMEOUT) -> dict[str, Any]:
     host_dir = run_dir / safe_name(host.site) / safe_name(host.host)
     raw_dir = host_dir / "raw"
     private_directory(raw_dir, exist_ok=True)
-    eprint(f"[{host.site}] {host.host}: start ({len(commands)} commands)")
+    plan = list(command_plan(commands, timeout, retries, nfs_timeout))
+    eprint(f"[{host.site}] {host.host}: start ({len(plan)} commands)")
     records: list[dict[str, Any]] = []
     entities: list[dict[str, Any]] = []
     coverage: dict[str, dict[str, int]] = {}
     required_errors = 0
     optional_errors = 0
-    for index, definition in enumerate(commands, start=1):
+    for index, (definition, command_timeout, command_retries) in enumerate(plan, start=1):
         name = str(definition["name"])
         category = str(definition["category"])
         command = str(definition["command"])
@@ -434,7 +461,9 @@ def collect_host(site: Site, host: Host, target: str, commands: list[dict[str, A
         stats = coverage.setdefault(category, {"attempted": 0, "successful": 0, "required_errors": 0, "optional_errors": 0})
         stats["attempted"] += 1
         started = dt.datetime.now(dt.timezone.utc).isoformat()
-        code, stdout, stderr, elapsed, timed_out, attempts = run_remote(site, target, command, timeout, retries)
+        code, stdout, stderr, elapsed, timed_out, attempts = run_remote(
+            site, target, command, command_timeout, command_retries)
+        timed_out = timed_out or (name == "filesystems-nfs" and code in (124, 137))
         content = stdout
         if stderr:
             content += ("\n" if content and not content.endswith("\n") else "") + "--- STDERR ---\n" + stderr
@@ -608,6 +637,8 @@ def main() -> int:
                          help="OS profile used when a discovered VM has no recognized OS label")
     collect.add_argument("--workers", type=int, default=4)
     collect.add_argument("--command-timeout", type=int, default=120)
+    collect.add_argument("--nfs-timeout", type=int, default=DEFAULT_NFS_TIMEOUT,
+                         help=f"тайм-аут запроса ёмкости NFS в секундах (по умолчанию {DEFAULT_NFS_TIMEOUT})")
     collect.add_argument("--retries", type=int, default=1)
     collect.add_argument("--output", type=Path, default=SCRIPT_DIR / "vm-collection")
     args = parser.parse_args()
@@ -650,8 +681,8 @@ def main() -> int:
     if not selected:
         eprint("ERROR: no enabled hosts match the filters")
         return 2
-    if args.workers < 1 or args.command_timeout < 1 or args.retries < 0:
-        eprint("ERROR: workers and command-timeout must be positive; retries cannot be negative")
+    if min(args.workers, args.command_timeout, args.nfs_timeout) < 1 or args.retries < 0:
+        eprint("Ошибка: workers, command-timeout и nfs-timeout должны быть положительными, retries - неотрицательным.")
         return 2
     if any(sites[host.site].transport == "teleport" for host in selected) and shutil.which("tsh") is None:
         eprint("ERROR: tsh was not found")
@@ -677,6 +708,7 @@ def main() -> int:
         "filters": {key: getattr(args, key) for key in ("site", "host", "organization", "system", "environment")},
         "workers": args.workers,
         "command_timeout": args.command_timeout,
+        "nfs_timeout": args.nfs_timeout,
         "retries": args.retries,
     }, ensure_ascii=False, indent=2) + "\n")
 
@@ -695,6 +727,7 @@ def main() -> int:
                 run_dir,
                 args.command_timeout,
                 args.retries,
+                args.nfs_timeout,
             )
             future_map[future] = host
         for future in concurrent.futures.as_completed(future_map):

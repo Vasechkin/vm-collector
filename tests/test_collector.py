@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,6 +25,50 @@ class CollectorTests(unittest.TestCase):
         selected = collector.selected_commands(document, "linux", "core")
         self.assertTrue(selected)
         self.assertTrue(all(item.get("level", "core") == "core" for item in selected))
+
+    def test_nfs_timeout_keeps_local_metrics_and_later_commands(self) -> None:
+        document = collector.load_commands(Path("config/commands.json.exampl"))
+        selected = collector.selected_commands(document, "linux", "full")
+        commands = [item for item in selected if item["name"] in ("filesystems", "ip-addresses")]
+        site = collector.Site("SITE", "ssh", "", "", "reader", "", False, "", "")
+        host = collector.Host("SITE", "test-vm", "ORG", "SYS", "prod", "linux", True, "")
+        output = '{"filesystems":[{"target":"/","fstype":"ext4","size":100}]}'
+        responses = [
+            (0, output, "", 0.1, False, 1),
+            (0, output, "", 0.1, False, 1),
+            (124, "", "", 3.1, False, 1),
+            (0, "[]", "", 0.1, False, 1),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("vm_collector.run_remote", side_effect=responses) as remote:
+                report = collector.collect_host(site, host, host.host, commands, Path(directory), 60, 2, 3)
+        calls = [call.args[2:] for call in remote.call_args_list]
+        self.assertIn("-t nonfs,nfs4,autofs", calls[1][0])
+        self.assertEqual(calls[1][1:], (60, 2))
+        self.assertIn("timeout --kill-after=2s 3s", calls[2][0])
+        self.assertEqual(calls[2][1:], (8, 0))
+        self.assertEqual(calls[3][1:], (60, 2))
+        records = {record["name"]: record for record in report["commands"]}
+        self.assertTrue(records["filesystems-nfs"]["timed_out"])
+        self.assertTrue(records["filesystems-nfs"]["optional"])
+        self.assertEqual(records["ip-addresses"]["exit_code"], 0)
+        self.assertTrue(report["success"])
+        self.assertEqual(report["optional_errors"], 1)
+        results = {row["entity"]: row["items"] for row in report["entities"]}
+        self.assertEqual(results["filesystems"], json.loads(output))
+        self.assertNotIn("filesystems_nfs", results)
+
+    def test_custom_filesystem_commands_keep_their_timeouts(self) -> None:
+        custom = {"name": "filesystems", "category": "hardware", "command": "df -l"}
+        self.assertEqual(list(collector.command_plan([custom], 60, 2, 3)), [(custom, 60, 2)])
+
+    def test_nfs_command_without_mounts_returns_an_empty_inventory(self) -> None:
+        selected = collector.selected_commands(collector.load_commands(Path("config/commands.json.exampl")), "linux", "full")
+        definition = next(item for item in selected if item["name"] == "filesystems")
+        nfs, _, _ = list(collector.command_plan([definition], 60, 2, 3))[-1]
+        command = "findmnt() { return 1; }; timeout() { return 42; }; " + nfs["command"]
+        result = subprocess.run(["sh", "-c", command], check=True, capture_output=True, text=True)
+        self.assertEqual(json.loads(result.stdout), {"filesystems": []})
 
     def test_mutating_linux_command_is_rejected(self) -> None:
         document = {"profiles": {"bad": [{"name": "bad", "category": "os", "command": "sudo systemctl restart sshd"}]}}
